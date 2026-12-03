@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Edit(./.env)",
+      "Edit(./.env.*)",
+      "Bash(*make live*)",
+      "Bash(*llm_lab_a.live*)",
+      "Bash(*llm_lab_a/live.py*)",
+      "Bash(*pytest*--live*)",
+      "Bash(*LAB_LIVE*)",
+      "PowerShell(*make live*)",
+      "PowerShell(*llm_lab_a.live*)",
+      "PowerShell(*llm_lab_a\\live.py*)",
+      "PowerShell(*pytest*--live*)",
+      "PowerShell(*LAB_LIVE*)"
+    ]
+  }
+}

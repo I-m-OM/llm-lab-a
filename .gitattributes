@@ -1,0 +1,2 @@
+# CRLF line endings would break the shell hook.
+.githooks/* text eol=lf
