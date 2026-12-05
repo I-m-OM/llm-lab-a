@@ -80,7 +80,18 @@ def test_calculate_rejects(expression: str) -> None:
         calculate(expression)
 
 
-def test_model_tool_request_gets_a_result() -> None:
+def test_model_word_count_request_gets_a_result() -> None:
+    result = run_tool_use(_model_asks_for("word_count", {"path": "api-costs.md"}))
+
+    assert result == {
+        "type": "tool_result",
+        "tool_use_id": "toolu_test",
+        "content": "39",
+        "is_error": False,
+    }
+
+
+def test_model_calculate_request_gets_a_result() -> None:
     result = run_tool_use(_model_asks_for("calculate", {"expression": "2*(3+4)"}))
 
     assert result == {
@@ -95,6 +106,25 @@ def test_model_search_request_returns_json() -> None:
     result = run_tool_use(_model_asks_for("search_notes", {"query": "sourdough"}))
 
     assert json.loads(result["content"])[0]["file"] == "sourdough.md"
+
+
+@pytest.mark.parametrize(
+    ("name", "tool_input"),
+    [
+        ("word_count", {"path": "../.env"}),
+        ("word_count", {"path": "../README.md"}),
+        ("word_count", {"path": str(NOTES_DIR / "sourdough.md")}),
+        ("word_count", {"path": "sourdough.md\x00"}),
+        ("word_count", {"path": "nonexistent.md"}),
+        ("word_count", {}),
+        ("word_count", {"path": "sourdough.md", "extra": "x"}),
+    ],
+)
+def test_bad_word_count_requests_become_error_results(name: str, tool_input: dict) -> None:
+    result = run_tool_use(_model_asks_for(name, tool_input))
+
+    assert result["is_error"] is True
+    assert result["tool_use_id"] == "toolu_test"
 
 
 @pytest.mark.parametrize(

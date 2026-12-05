@@ -7,6 +7,7 @@ import ast
 import json
 import math
 import operator
+from pathlib import Path
 from typing import Any
 
 from llm_lab_a.budget import PROJECT_ROOT
@@ -30,6 +31,28 @@ UNARY_OPERATORS = {ast.UAdd: operator.pos, ast.USub: operator.neg}
 
 class CalculatorError(ValueError):
     """The expression is not allowed, or cannot be evaluated safely."""
+
+
+def word_count(path: str) -> int:
+    """Count the number of words inside a file at the given path. """
+    """It may only read files inside notes/: reject paths like ../.env or absolute paths."""
+    if not isinstance(path, str) or not path.strip() or "\x00" in path:
+        raise ValueError(f"not a file in notes/: {path}")
+
+    raw_path = Path(path)
+    if raw_path.is_absolute():
+        raise ValueError(f"not a file in notes/: {path}")
+
+    try:
+        base_dir = NOTES_DIR.resolve()
+        target = (base_dir / raw_path).resolve()
+        if not target.is_relative_to(base_dir) or not target.is_file():
+            raise ValueError(f"not a file in notes/: {path}")
+        text = target.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise ValueError(f"not a file in notes/: {path}") from exc
+
+    return len(text.split())
 
 
 def search_notes(query: str) -> list[dict[str, str]]:
@@ -130,9 +153,25 @@ TOOLS: list[dict[str, Any]] = [
             "additionalProperties": False,
         },
     },
+    {
+        "name": "word_count",
+        "description": (
+            "Count the number of words in a file. "
+            "Use it when you need to know how many words are in a file. "
+            "The file must be inside the notes/ directory, path is relative to that directory. "
+        ),
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string", "description": "File path, e.g. 'sourdough.md'",}
+            },
+            "required": ["path"],
+            "additionalProperties": False,
+        },
+    },
 ]
 
-FUNCTIONS = {"search_notes": search_notes, "calculate": calculate}
+FUNCTIONS = {"search_notes": search_notes, "calculate": calculate, "word_count": word_count}
 
 
 def run_tool_use(block: Any) -> dict[str, Any]:
