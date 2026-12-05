@@ -18,16 +18,20 @@ THINKING_OFF = {
 
 
 class LLMClient(Protocol):
-    def complete(self, prompt: str, max_tokens: int | None = None) -> str:
-        """Send one user prompt and return the text reply."""
+    def complete(
+        self, prompt: str, max_tokens: int | None = None, system: str | None = None
+    ) -> str:
+        """Send one user prompt, with an optional system prompt, and return the text reply."""
         ...
 
 
 class MockClient:
     """Offline client: the same prompt always gets the same reply, at $0."""
 
-    def complete(self, prompt: str, max_tokens: int | None = None) -> str:
-        digest = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:8]
+    def complete(
+        self, prompt: str, max_tokens: int | None = None, system: str | None = None
+    ) -> str:
+        digest = hashlib.sha256(((system or "") + prompt).encode("utf-8")).hexdigest()[:8]
         return f"[mock reply {digest}]"
 
 
@@ -44,14 +48,20 @@ class LiveClient:
         # Explicit base_url: an ANTHROPIC_BASE_URL in the shell must not redirect this key.
         self._sdk = Anthropic(api_key=api_key, base_url="https://api.anthropic.com", max_retries=0)
 
-    def complete(self, prompt: str, max_tokens: int | None = None) -> str:
+    def complete(
+        self, prompt: str, max_tokens: int | None = None, system: str | None = None
+    ) -> str:
         limit = budget.capped_max_tokens(max_tokens)
-        entry = self.guard.reserve(self.model, budget.estimate_input_tokens(prompt), limit)
+        # The system prompt is billed as input, so it must be part of the estimate.
+        input_estimate = budget.estimate_input_tokens((system or "") + prompt)
+        entry = self.guard.reserve(self.model, input_estimate, limit)
         request = {
             "model": self.model,
             "max_tokens": limit,
             "messages": [{"role": "user", "content": prompt}],
         }
+        if system:
+            request["system"] = system  # a top-level field, not a message
         if self.model in THINKING_OFF:
             request["thinking"] = THINKING_OFF[self.model]
         try:

@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-from llm_lab_a import llm
+from llm_lab_a import live, llm
 from llm_lab_a.client import ask
 from llm_lab_a.llm import LiveClient, MockClient, get_client
 
@@ -64,6 +64,20 @@ def test_live_client_caps_tokens_disables_thinking_and_records_usage(
     )
     assert client.guard.totals().total == pytest.approx((10 * 0.10 + 5 * 0.50) / 1_000_000)
     assert "LAB_API_KEY" not in llm.os.environ
+
+
+def test_system_flag_reaches_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    _write_env()
+    # live.main() sets this itself; setting it here first makes monkeypatch restore it afterwards.
+    monkeypatch.setenv("LAB_LIVE", "1")
+
+    with patch("anthropic.Anthropic") as sdk:
+        sdk.return_value.messages.create.return_value = _fake_response("ok")
+        assert live.main(["--system", "Be brief.", "say", "hi"]) == 0
+
+    sent = sdk.return_value.messages.create.call_args.kwargs
+    assert sent["system"] == "Be brief."
+    assert sent["messages"] == [{"role": "user", "content": "say hi"}]
 
 
 @pytest.mark.parametrize(("status", "still_counted"), [(400, False), (500, True), (None, True)])

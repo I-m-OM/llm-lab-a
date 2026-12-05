@@ -1,5 +1,6 @@
-"""The one explicit live command: `python -m llm_lab_a.live ["prompt"]` (or `make live`)."""
+"""The one explicit live command: `python -m llm_lab_a.live [--system TEXT] ["prompt"]`."""
 
+import argparse
 import os
 import sys
 
@@ -10,8 +11,11 @@ DEFAULT_PROMPT = "Reply with one short sentence confirming you are reachable."
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = sys.argv[1:] if argv is None else argv
-    prompt = " ".join(args) or DEFAULT_PROMPT
+    parser = argparse.ArgumentParser(prog="python -m llm_lab_a.live")
+    parser.add_argument("prompt", nargs="*", help="the user prompt")
+    parser.add_argument("--system", help="optional system prompt")
+    args = parser.parse_args(argv)  # argv=None means: read sys.argv[1:]
+    prompt = " ".join(args.prompt) or DEFAULT_PROMPT
     os.environ["LAB_LIVE"] = "1"  # this process only; the parent shell is unaffected
 
     guard = BudgetGuard()
@@ -20,7 +24,7 @@ def main(argv: list[str] | None = None) -> int:
         if isinstance(client, MockClient):
             print("No LAB_API_KEY in ./.env, so nothing was sent.", file=sys.stderr)
             return 1
-        print(client.complete(prompt))
+        print(client.complete(prompt, system=args.system))
         return 0
     except (BudgetExceeded, ModelNotAllowed) as exc:
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
