@@ -42,7 +42,15 @@ def isolate(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp
     def no_network(*args: object, **kwargs: object) -> None:
         raise AssertionError("network access in a mocked test")
 
-    monkeypatch.setattr(socket.socket, "connect", no_network)
+    real_connect = socket.socket.connect
+
+    def loopback_only(sock: socket.socket, address: object) -> None:
+        # asyncio on Windows connects to 127.0.0.1 when it creates an event loop.
+        if not (isinstance(address, tuple) and address[0] in ("127.0.0.1", "::1")):
+            no_network()
+        real_connect(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", loopback_only)
     monkeypatch.setattr(socket, "getaddrinfo", no_network)
 
 

@@ -1,14 +1,19 @@
 """LLM clients. `get_client()` is the only way app code and tests should obtain one."""
 
 import hashlib
+import json
 import os
-from typing import Protocol
+from types import SimpleNamespace
+from typing import Any, Protocol
 
 from dotenv import dotenv_values
 
 from llm_lab_a import budget
 
 ENV_PATH = budget.PROJECT_ROOT / ".env"
+
+# Room for the instructions the API adds itself when tools are sent.
+TOOL_OVERHEAD_TOKENS = 1000
 
 # The "thinking off" setting differs by model: Sonnet 5.5 rejects "disabled".
 THINKING_OFF = {
@@ -24,6 +29,10 @@ class LLMClient(Protocol):
         """Send one user prompt, with an optional system prompt, and return the text reply."""
         ...
 
+    def create(self, messages: list[dict], tools: list[dict], max_tokens: int | None = None) -> Any:
+        """Send a conversation with tools; return a reply with `stop_reason` and `content`."""
+        ...
+
 
 class MockClient:
     """Offline client: the same prompt always gets the same reply, at $0."""
@@ -33,6 +42,23 @@ class MockClient:
     ) -> str:
         digest = hashlib.sha256(((system or "") + prompt).encode("utf-8")).hexdigest()[:8]
         return f"[mock reply {digest}]"
+
+    def create(self, messages: list[dict], tools: list[dict], max_tokens: int | None = None) -> Any:
+        """A canned two-turn script: ask for two tools, then answer. The question is ignored."""
+        if isinstance(messages[-1]["content"], str):
+            calls = [
+                ("search_notes", {"query": "sourdough"}),
+                ("calculate", {"expression": "2*(3+4)"}),
+            ]
+            blocks = [
+                SimpleNamespace(type="tool_use", id=f"toolu_mock_{i}", name=name, input=args)
+                for i, (name, args) in enumerate(calls)
+            ]
+            return SimpleNamespace(stop_reason="tool_use", content=blocks)
+        text = f"[mock answer after {len(messages[-1]['content'])} tool results]"
+        return SimpleNamespace(
+            stop_reason="end_turn", content=[SimpleNamespace(type="text", text=text)]
+        )
 
 
 class LiveClient:
@@ -51,17 +77,25 @@ class LiveClient:
     def complete(
         self, prompt: str, max_tokens: int | None = None, system: str | None = None
     ) -> str:
-        limit = budget.capped_max_tokens(max_tokens)
         # The system prompt is billed as input, so it must be part of the estimate.
         input_estimate = budget.estimate_input_tokens((system or "") + prompt)
-        entry = self.guard.reserve(self.model, input_estimate, limit)
-        request = {
-            "model": self.model,
-            "max_tokens": limit,
-            "messages": [{"role": "user", "content": prompt}],
-        }
+        request: dict[str, Any] = {"messages": [{"role": "user", "content": prompt}]}
         if system:
             request["system"] = system  # a top-level field, not a message
+        response = self._send(request, input_estimate, max_tokens)
+        return "".join(block.text for block in response.content if block.type == "text")
+
+    def create(self, messages: list[dict], tools: list[dict], max_tokens: int | None = None) -> Any:
+        # The whole conversation and the tool schemas are billed again on every turn.
+        sent = json.dumps([messages, tools], default=_to_json)
+        input_estimate = budget.estimate_input_tokens(sent) + TOOL_OVERHEAD_TOKENS
+        return self._send({"messages": messages, "tools": tools}, input_estimate, max_tokens)
+
+    def _send(self, request: dict[str, Any], input_estimate: int, max_tokens: int | None) -> Any:
+        """Every live request goes through here: reserve, send, then record actual usage."""
+        limit = budget.capped_max_tokens(max_tokens)
+        entry = self.guard.reserve(self.model, input_estimate, limit)
+        request = {"model": self.model, "max_tokens": limit, **request}
         if self.model in THINKING_OFF:
             request["thinking"] = THINKING_OFF[self.model]
         try:
@@ -79,7 +113,12 @@ class LiveClient:
             + (getattr(usage, "cache_read_input_tokens", None) or 0)
         )
         self.guard.settle(entry, input_tokens, usage.output_tokens)
-        return "".join(block.text for block in response.content if block.type == "text")
+        return response
+
+
+def _to_json(block: Any) -> Any:
+    """Content blocks from the SDK are objects; turn them into data to measure their size."""
+    return block.model_dump() if hasattr(block, "model_dump") else vars(block)
 
 
 def get_client() -> LLMClient:
