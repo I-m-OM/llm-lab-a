@@ -26,6 +26,7 @@ ruff check .
 
 ```bash
 make live                             # or: python -m llm_lab_a.live "your prompt"
+python -m llm_lab_a.live --agent --turns 4 "your question"   # model may use the tools
 pytest --live                         # also runs tests marked @pytest.mark.live
 ```
 
@@ -39,6 +40,7 @@ only from the process environment.
 | `LAB_MODEL` | none, required for live runs (`.env` or environment) |
 | `LAB_ALLOW_MODELS` | empty; only `claude-haiku-5-5` is allowed (comma-separated additions) |
 | `LAB_MAX_TOKENS` | 512 |
+| `LAB_MAX_TURNS` | 8; the most model calls one agent run may make (a whole number, 1 or more) |
 | `LAB_CAP_RUN_USD` | 0.05 |
 | `LAB_CAP_DAY_USD` | 0.50 (UTC day) |
 | `LAB_CAP_TOTAL_USD` | 5.00 |

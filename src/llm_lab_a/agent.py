@@ -1,14 +1,30 @@
 """The agent loop: ask the model, run the tools it requests, send the results back, repeat."""
 
 import asyncio
+import os
 from collections.abc import Callable
 from typing import Any
 
 from llm_lab_a.llm import LLMClient, get_client
 from llm_lab_a.tools import TOOLS, run_tool_use
 
-MAX_TURNS = int(os.environ.get("LAB_MAX_TURNS", "8"))
+MAX_TURNS = 8
 TRACE_CHARS = 120
+
+
+def resolve_max_turns(explicit: int | None = None) -> int:
+    """An explicit argument wins, then LAB_MAX_TURNS, then the default of 8."""
+    if explicit is not None:
+        source, raw = "max_turns", explicit
+    else:
+        source, raw = "LAB_MAX_TURNS", os.environ.get("LAB_MAX_TURNS", "").strip() or MAX_TURNS
+    try:
+        value = int(raw)
+    except ValueError:
+        value = 0
+    if value < 1:
+        raise ValueError(f"{source} must be a whole number >= 1, got {raw!r}")
+    return value
 
 
 class MaxTurnsExceeded(RuntimeError):
@@ -18,11 +34,12 @@ class MaxTurnsExceeded(RuntimeError):
 def run_agent(
     question: str,
     client: LLMClient | None = None,
-    max_turns: int = MAX_TURNS,
+    max_turns: int | None = None,
     log: Callable[[str], None] = print,
 ) -> str:
     """Answer a question, letting the model use tools. One turn is one model call."""
-    return asyncio.run(_loop(question, client or get_client(), max_turns, log))
+    limit = resolve_max_turns(max_turns)  # checked first, so a bad setting costs nothing
+    return asyncio.run(_loop(question, client or get_client(), limit, log))
 
 
 async def _loop(

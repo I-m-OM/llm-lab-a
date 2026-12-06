@@ -34,8 +34,7 @@ class CalculatorError(ValueError):
 
 
 def word_count(path: str) -> int:
-    """Count the number of words inside a file at the given path. """
-    """It may only read files inside notes/: reject paths like ../.env or absolute paths."""
+    """Count the words in a file inside notes/; paths outside it are rejected."""
     if not isinstance(path, str) or not path.strip() or "\x00" in path:
         raise ValueError(f"not a file in notes/: {path}")
 
@@ -163,7 +162,10 @@ TOOLS: list[dict[str, Any]] = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "path": {"type": "string", "description": "File path, e.g. 'sourdough.md'",}
+                "path": {
+                    "type": "string",
+                    "description": "File path, e.g. 'sourdough.md'",
+                }
             },
             "required": ["path"],
             "additionalProperties": False,

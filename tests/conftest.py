@@ -34,6 +34,7 @@ def isolate(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch, tmp
         "LAB_ALLOW_MODELS",
         "LAB_MAX_TOKENS",
         *budget.DEFAULT_CAPS,
+        "LAB_MAX_TURNS",
     ):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(llm, "ENV_PATH", tmp_path / ".env")
